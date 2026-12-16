@@ -54,6 +54,58 @@ HTML;
         $this->assertEquals(1, preg_match('/[0123456789]/', Str::createRandomNumeric(6)));
     }
 
+    public function testGenerateRandomString()
+    {
+        $string = Str::generateRandomString(32, [str_split('ABC'), str_split('123')]);
+
+        $this->assertEquals(32, strlen($string));
+        $this->assertEquals(0, preg_match('/[^ABC123]/', $string), 'a character came from outside the provided charsets');
+    }
+
+    public function testGenerateRandomStringDrawsFromEveryCharsetAndVaries()
+    {
+        // Two single-character charsets, 200 draws: both characters have to appear. Catches a source
+        // stuck on one charset or one index, which is how a broken random generator usually presents.
+        // Collected as values, not keys: PHP coerces the numeric string '1' to int 1 when it is
+        // used as an array key, which makes an assertSame() against the expected strings fail.
+        $seen = [];
+        for ($i = 0; $i < 200; $i++) {
+            $seen[] = Str::generateRandomString(1, [['A'], ['1']]);
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen, SORT_STRING);
+        $this->assertSame(['1', 'A'], $seen);
+
+        // 500 ten-digit draws out of a 10^10 space: a repeat would mean the source is effectively
+        // constant. This is NOT a test of cryptographic strength -- that property is not observable
+        // from the output at all -- it only fails loudly if the generator stops generating.
+        $draws = [];
+        for ($i = 0; $i < 500; $i++) {
+            $draws[] = Str::createRandomNumeric(10);
+        }
+        $this->assertGreaterThan(495, count(array_unique($draws)));
+    }
+
+    public function testGenerateRandomStringUsesACryptographicSource()
+    {
+        // The tests above pass with either source -- a CSPRNG is not observable from its output --
+        // so the property is asserted structurally instead. ReflectionMethod's line range covers the
+        // body only, not the docblock above it, so the explanation there (which names rand() several
+        // times) is not matched and cannot make this pass vacuously.
+        $method = new \ReflectionMethod(Str::class, 'generateRandomString');
+        $body   = implode('', array_slice(
+            file($method->getFileName()),
+            $method->getStartLine() - 1,
+            $method->getEndLine() - $method->getStartLine() + 1
+        ));
+
+        $this->assertStringContainsString('random_int(', $body);
+        $this->assertDoesNotMatchRegularExpression(
+            '/\b(?:mt_)?rand\s*\(/', $body,
+            'generateRandomString() must not draw from a non-cryptographic source: it generates MFA codes and tokens'
+        );
+    }
+
     public function testCaseConvert()
     {
         $this->assertEquals('titleCase', Str::titleCaseToCamelCase('TitleCase'));

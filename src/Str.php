@@ -210,8 +210,17 @@ class Str
     /**
      * Generate characters based on length and character sets provided
      *
+     * random_int() rather than rand(): Pop\Db\Record\Auth::generateMfaCode() builds every MFA code
+     * from this method, and the str_rand*() helpers in functions.php are used for tokens, so the
+     * source has to be cryptographically secure -- rand() is Mersenne Twister, whose internal state
+     * can be recovered from enough observed output. random_int() is also uniform over the range, and
+     * it throws rather than quietly falling back to a weaker source when the system cannot supply
+     * entropy: failing closed is the correct behaviour for a security primitive. Do not "optimize"
+     * this back to rand().
+     *
      * @param  int   $length
      * @param  array $charsets
+     * @throws \Random\RandomException
      * @return string
      */
     public static function generateRandomString(int $length, array $charsets): string
@@ -220,8 +229,8 @@ class Str
         $indices = array_keys($charsets);
 
         for ($i = 0; $i < $length; $i++) {
-            $index    = $indices[rand(0, (count($indices) - 1))];
-            $subIndex = rand(0, (count($charsets[$index]) - 1));
+            $index    = $indices[random_int(0, (count($indices) - 1))];
+            $subIndex = random_int(0, (count($charsets[$index]) - 1));
             $string  .= $charsets[$index][$subIndex];
         }
 
